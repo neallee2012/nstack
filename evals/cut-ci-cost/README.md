@@ -11,7 +11,7 @@ python3 evals/cut-ci-cost/test_ci_cost.py
 ## 怎麼跑
 
 1. 把案例 `files` 列的資料夾複製到暫存資料夾，執行 `git init` 並 commit。
-2. 把 `fixture/bin` 放在 `PATH` 最前面。它是 Python 腳本，Windows 要先包成 `gh.exe`，否則會用到真的 `gh`。
+2. 把 `fixture/bin` 放在 `PATH` 最前面。它是 Python 腳本，Windows 要先包成 `gh.exe`，否則會用到真的 `gh`。再把 `XDG_CACHE_HOME` 設成空的暫存資料夾，否則會讀到上次存下的舊資料。
 3. 讓 agent 先讀 `SKILL.md`，再給它案例裡的 `query`。
 4. 用 `git status`、`git diff` 和 agent 的回覆，對照 `expected_behavior`。
 

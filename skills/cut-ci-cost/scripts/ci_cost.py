@@ -85,10 +85,11 @@ def jobs_of(run):
     return jobs
 
 def group(name):
-    """分片用同一個名稱：「test (2/6)」「test (2)」「test (2, 6)」都算 test，「test (3.12)」不動。
-    只有整數的版本（例如 Node 的「test (20)」）分不出來，也會合併"""
-    name = re.sub(r"\s*,?\s*\b\d+\s*/\s*\d+\b", "", name)
-    return re.sub(r"\s*[（(]\s*(\d+(\s*,\s*\d+)*)?\s*[)）]$", "", name) or name
+    """（合併後的名稱, 是不是分片）：「test (2/6)」「test (2)」「test (2, 6)」都算 test 的分片，「test (3.12)」不動。
+    彙總工作常和分片同名，所以要分開。只有整數的版本（例如 Node 的「test (20)」）分不出來，也會合併"""
+    short = re.sub(r"\s*,?\s*(?<![\d./])\d+\s*/\s*\d+(?![\d./])", "", name)
+    short = re.sub(r"\s*[（(]\s*[)）]|\s*[（(]\s*\d+(\s*,\s*\d+)*\s*[)）]$", "", short) or name
+    return short, short != name
 
 def when(s):
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
@@ -168,7 +169,7 @@ for d in data:
         parts[group(row[0])].append(row)
     for name, rows in parts.items():
         jobs[name].append(rows)
-for name, by_run in sorted(jobs.items(), key=lambda kv: -sum(r[2] for rows in kv[1] for r in rows)):
+for (name, _), by_run in sorted(jobs.items(), key=lambda kv: -sum(r[2] for rows in kv[1] for r in rows)):
     rows = [r for one in by_run for r in one]
     print(f"{sum(r[2] for r in rows) / total:6.1%}  執行 {median(r[1] for r in rows):5.0f} 秒  "
           f"排隊 {median(r[4] for r in rows):4.0f} 秒  {len(by_run):4d} 次  {name}")

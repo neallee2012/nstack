@@ -41,7 +41,7 @@ python3 "$SKILL/scripts/ci_cost.py" OWNER/REPO month ci.yml 起日 迄日 pull_r
 ```
 
 1. 核對腳本裡的[單價](https://docs.github.com/en/billing/reference/actions-runner-pricing)。public repo 用標準機器[不收費](https://docs.github.com/en/billing/concepts/product-billing/github-actions)，只需要看等待時間；大型機器仍會收費。兩種 repo 的[機器規格](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)也不同。
-2. 看計費分鐘的佔比，從最大的工作開始。佔比 1% 的工作先不碰。腳本會把同一個工作的分片合併成一行，並列出最慢、最快和平均的秒數。最慢的一片明顯比平均久，就是輕重不均。
+2. 看計費分鐘的佔比，從最大的工作開始。佔比 1% 的工作先不碰。腳本會把同一個工作的分片合併成一行，並列出最慢、最快和平均的秒數。最慢的一片明顯比平均久，就是輕重不均。只用整數區分的版本（例如 Node 的 `test (18)`、`test (20)`）也會被合併，先對照 workflow 確認真的是分片。
 3. 找出決定等待時間的路徑，也就是最晚完成的工作和它等的工作。其他工作再快，等待時間也不會變。
 4. 把等待拆成等前面的工作、排隊、準備環境、執行測試和彙總。排隊太久要處理的是機器數量，不是測試。
 5. 費用突然變高時，比較前後一樣長的期間，依 repo、workflow、機器種類排出增加最多的項目，分開看次數、每次時間和單價。讀完失敗的紀錄，再判斷原因是產品、測試資料、資源不足、排隊，還是被新的 commit 取代。

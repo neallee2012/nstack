@@ -4,6 +4,7 @@
 demo/api：英文工作名稱，沒有分片，每天有一次只改文件。
 demo/web：中文工作名稱，瀏覽器測試分成 4 片而且輕重不均，每天有一次重跑過。
           2026-12 只有一次執行 202612011：分片已經平均，但重跑過才全綠，沒過的那兩次 1 秒就失敗。
+          直接查 202612021：彙總工作和分片同名，也叫「瀏覽器測試」。
 """
 import json, sys
 from datetime import datetime, timedelta
@@ -41,7 +42,7 @@ def web_jobs(r):
     shards = (1500, 500, 450, 350) if r["id"] < 202612000 else (720, 710, 690, 680)
     plan = [("判斷改動類型", 0, 20), ("後端測試", 25, 960 + vary)]
     plan += [(f"瀏覽器測試（{k}/4）", 25, sec + vary) for k, sec in enumerate(shards, 1)]
-    plan += [("全部通過", max(at + sec for _, at, sec in plan) + 10, 5)]
+    plan += [("瀏覽器測試" if r["id"] == 202612021 else "全部通過", max(at + sec for _, at, sec in plan) + 10, 5)]
     last = r["run_attempt"]
     def job(k, name, at, sec, attempt, ok=True):
         if not ok and r["id"] == 202612011:

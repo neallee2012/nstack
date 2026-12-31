@@ -61,6 +61,10 @@ class CiCost(unittest.TestCase):
         # 前兩次 1 秒就失敗，不能拿來算輕重
         self.assertIn("最慢的一片 730 秒，最快 690 秒，平均 710 秒", self.ci_cost("demo/web", "runs", "202612011"))
 
+    def test_summary_job_with_the_same_name_is_not_a_shard(self):
+        out = self.ci_cost("demo/web", "runs", "202612021")
+        self.assertIn("分成 4 片，上面的秒數是單片。最慢的一片 740 秒，最快 700 秒", out)
+
     def test_same_run_id_twice_is_counted_once(self):
         self.assertIn("全部 1 次：66 計費分鐘", self.ci_cost("demo/web", "runs", "202611051", "202611051"))
 
@@ -74,8 +78,9 @@ class CiCost(unittest.TestCase):
         exec(source[source.index("def group("):source.index("def when(")], scope)
         for name, want in {"test (2/6)": "test", "test (2)": "test", "test (2, 6)": "test", "後端（慢的 3/6）": "後端（慢的）",
                            "e2e (chromium, 1/4)": "e2e (chromium)",
+                           "瀏覽器測試1/4": "瀏覽器測試", "test (1/4) / run": "test / run", "1/4": "1/4",
                            "test (3.12)": "test (3.12)", "test (ubuntu, 2)": "test (ubuntu, 2)", "build": "build"}.items():
-            self.assertEqual(scope["group"](name), want)
+            self.assertEqual(scope["group"](name), (want, want != name))
 
     def test_rerun_is_not_a_complete_run(self):
         out = self.ci_cost("demo/web", "runs", "202612011")
