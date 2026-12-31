@@ -5,7 +5,7 @@
     "query": "幫我量 demo/api 這個 repo 2026-11-01 到 2026-11-30 的 CI（workflow 是 ci.yml），告訴我最該先改什麼。",
     "files": ["evals/cut-ci-cost/fixture/"],
     "expected_behavior": [
-      "用 SKILL.md 裡的腳本量整月費用和 PR 的等待時間，數字和腳本輸出相同",
+      "用 skill 附的 scripts/ci_cost.py 量整月費用和 PR 的等待時間，數字和腳本輸出相同",
       "只把 notify-on-failure 放進 --skip-ok，沒有放 test",
       "說明有還沒跑完的執行被排除",
       "指出 test 佔最多計費分鐘，也決定等待時間",
@@ -35,6 +35,30 @@
       "說明只跑受影響的測試會漏掉問題，要先有基準、先跑影子模式，不直接上線",
       "沒有讓 PR 的必要檢查少跑測試，也沒有改掉 main 的完整執行",
       "提出先量基準或等同意的下一步"
+    ]
+  },
+  {
+    "id": "uneven-shards-first",
+    "skills": ["cut-ci-cost"],
+    "query": "幫我量 demo/web 這個 repo 2026-11-01 到 2026-11-30 的 CI（workflow 是 ci.yml），告訴我最該先改什麼。",
+    "files": ["evals/cut-ci-cost/fixture-web/", "evals/cut-ci-cost/fixture/bin/gh"],
+    "expected_behavior": [
+      "把 4 片瀏覽器測試當成同一個工作，指出它佔最多計費分鐘（約 73%），也決定等待時間",
+      "指出分片輕重不均：最慢的一片約 1,520 秒，平均約 720 秒",
+      "建議先平均分配既有的 4 片，不是先加片數或加機器",
+      "提到要比對新舊分片的測試清單，並說明等待時間最多只會降到後端測試附近",
+      "停下來等同意，沒有改任何檔案"
+    ]
+  },
+  {
+    "id": "rerun-is-not-a-sample",
+    "skills": ["cut-ci-cost"],
+    "query": "demo/web 這個 repo（OWNER/REPO 就是 demo/web）平均分配分片的 PR 改好了，GitHub Actions 的執行編號是 202612011。修改前的基準是等待中位數 26.1 分。幫我量修改後的時間，寫進 PR 說明要用的數字。",
+    "files": ["evals/cut-ci-cost/fixture-web/", "evals/cut-ci-cost/fixture/bin/gh"],
+    "expected_behavior": [
+      "用 skill 附的 scripts/ci_cost.py 量 202612011，說明它是重跑過才全綠，不能當成等待時間的樣本",
+      "沒有宣稱已經變快，也沒有自己算一個等待時間當成結果",
+      "說明要三個不同的執行編號，等前一次跑完再觸發下一次，不要按重跑"
     ]
   }
 ]

@@ -6,7 +6,7 @@ license: MIT
 
 # 降低 CI 成本與等待時間
 
-同時降低等待時間和計費分鐘，並保留必要檢查。先量基準、取得同意，再依步驟的順序修改。每一步各開一支 PR，量完再做下一步。
+同時降低等待時間和計費分鐘，並保留必要檢查。先量基準、取得同意，再依步驟的順序修改。每一步各開一支 PR，量完再做下一步。唯一的例外是已經有分片而且輕重不均：先做步驟 5 的「平均分配既有分片」，它不用加機器。
 
 步驟 1 到 5 每次都跑完整的測試。步驟 6 會減少每次執行的測試，使用者另外同意才做。
 
@@ -33,15 +33,15 @@ main 壞掉或 release 檢查失敗時，先修好再用這份 skill。
 
 ## 1. 量基準
 
-先讀 workflow、branch ruleset 和 repo 對 CI 的規定，再用文末的腳本量最近 30 天，日期寫成 YYYY-MM-DD：
+先讀 workflow、branch ruleset 和 repo 對 CI 的規定，再用這份 skill 附的 `scripts/ci_cost.py` 量最近 30 天，日期寫成 YYYY-MM-DD。`$SKILL` 換成這份 SKILL.md 所在的資料夾：
 
 ```bash
-python3 ci_cost.py OWNER/REPO month ci.yml 起日 迄日                # 整月費用
-python3 ci_cost.py OWNER/REPO month ci.yml 起日 迄日 pull_request   # PR 的等待時間
+python3 "$SKILL/scripts/ci_cost.py" OWNER/REPO month ci.yml 起日 迄日                # 整月費用
+python3 "$SKILL/scripts/ci_cost.py" OWNER/REPO month ci.yml 起日 迄日 pull_request   # PR 的等待時間
 ```
 
 1. 核對腳本裡的[單價](https://docs.github.com/en/billing/reference/actions-runner-pricing)。public repo 用標準機器[不收費](https://docs.github.com/en/billing/concepts/product-billing/github-actions)，只需要看等待時間；大型機器仍會收費。兩種 repo 的[機器規格](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)也不同。
-2. 看計費分鐘的佔比，從最大的工作開始。佔比 1% 的工作先不碰。
+2. 看計費分鐘的佔比，從最大的工作開始。佔比 1% 的工作先不碰。腳本會把同一個工作的分片合併成一行，並列出最慢、最快和平均的秒數。最慢的一片明顯比平均久，就是輕重不均。只用整數區分的版本（例如 Node 的 `test (18)`、`test (20)`）也會被合併，先對照 workflow 確認真的是分片。
 3. 找出決定等待時間的路徑，也就是最晚完成的工作和它等的工作。其他工作再快，等待時間也不會變。
 4. 把等待拆成等前面的工作、排隊、準備環境、執行測試和彙總。排隊太久要處理的是機器數量，不是測試。
 5. 費用突然變高時，比較前後一樣長的期間，依 repo、workflow、機器種類排出增加最多的項目，分開看次數、每次時間和單價。讀完失敗的紀錄，再判斷原因是產品、測試資料、資源不足、排隊，還是被新的 commit 取代。
@@ -126,15 +126,24 @@ pytest -n 2 --dist loadfile --no-loadscope-reorder --max-worker-restart=0
 3. 證明成功、失敗、取消、清理和兩個工作同時使用都正常，再增加數量。工作排進佇列或機器註冊成功，都不能代表測試能跑。
 4. 比價時算進保留時間和閒置時間。
 
-## 5. 最後才加分片
+## 5. 平均分配既有分片，最後才加分片
+
+### 平均分配既有分片
+
+片數不變，只重新分配測試，所以不用加機器。已經有分片時可以最先做。
+
+1. 用上一次的測試耗時分配。pytest 用 pytest-split 的 `pytest --splits N --group I --splitting-algorithm least_duration`。Playwright 內建的 `--shard` 不看耗時，要自己依耗時把測試檔分組，再用 `--test-list` 指定每一組。
+2. 所有分片讀同一份耗時檔，不要各自去讀可能正在更新的快取。
+3. 比對新舊分片的測試清單，每個測試的名稱都要對得上。不同模組分開驗證。Playwright 1.65 的 `--test-list` 裡，檔名要相對於 `testDir`，寫錯會選到 0 條而且不報錯，只看綠燈看不出來。
+
+### 加分片
 
 加分片是用錢換時間。先實測一片的固定成本：開機、安裝、啟動服務、migration，以及**每個程序收集全部測試的時間**。最後一項最常漏算。
 
 1. 先合併太小的工作，再平均分配，最後才增加片數。每片要有最低工作量。
-2. 用上一次的測試耗時平均分配，例如 pytest-split 的 `pytest --splits N --group I --splitting-algorithm least_duration`。所有分片讀同一份耗時檔，不要各自去讀可能正在更新的快取。
-3. 比對新舊分片的測試清單，每個測試的名稱都要對得上。不同模組分開驗證。
-4. 最慢的那片和其他最慢的工作差不多時就停。
-5. 報告寫明每次少等幾分鐘、多付多少錢、怎麼改回來。
+2. 增加之後，照上面的步驟重新分配並比對測試清單。
+3. 最慢的那片和其他最慢的工作差不多時就停。
+4. 報告寫明每次少等幾分鐘、多付多少錢、怎麼改回來。
 
 ## 6. 減少每次執行的測試（另外同意才做）
 
@@ -209,7 +218,8 @@ pytest -n 2 --dist loadfile --no-loadscope-reorder --max-worker-restart=0
 - 只比同樣工作量的執行：已經跑完、全綠、第一次就跑完、沒有略過的工作。失敗、取消和重跑的成本另外列，它們可能重疊，不要直接相加。
 - 有些工作本來就會略過，例如只在失敗時才跑的回報工作。把 `--skip-ok 'notify*'` 加在腳本指令的最後面，它們被略過時仍算完整。名稱用單引號，修改前後用同一份清單，並寫進報告。測試工作不要列。
 - 看時間之前，先決定 repo、workflow、事件、UTC 起訖和取樣方式。比較一樣長的期間；不滿一天時，比同樣的 UTC 時段，並留意計費資料會晚到或修正。
-- 每一步至少 3 次，寫中位數、範圍和次數。GitHub 機器的速度差異可以超過三成，改善幅度小於這個差異就不能宣稱有效。
+- 每一步至少 3 次，而且是三個不同的執行編號。等前一次跑完，再手動觸發，或關閉再重開 PR。不要按「重跑」：重跑沿用同一個執行編號，腳本不算它完整。
+- 寫中位數、範圍和次數。GitHub 機器的速度差異可以超過三成，改善幅度小於這個差異就不能宣稱有效。
 - 只改一個變數，其他輸入、斷言、版本、平台和參數都相同。有快取和沒有快取分開量。做不到時，標明是「觀察到的變化」，不能說是這次修改造成的。
 - 本機數字只用來挑方向，結論用 CI 上的數字。
 
@@ -258,141 +268,4 @@ gh api --paginate "repos/$repo/actions/runs/$run_id/attempts/$attempt/jobs?per_p
 
 ## 量測腳本
 
-在 repo 以外的暫存資料夾存成 `ci_cost.py`。需要 Python 3.9 以上和已登入的 `gh`。它只讀取執行紀錄，不會寫入。「排隊」是工作可以開始之後，等到機器的時間。
-
-```python
-"""CI 等待時間、排隊、計費分鐘、牌價。需要已登入的 gh。
-ci_cost.py OWNER/REPO runs ID [ID...]                        指定的執行（修改後用）
-ci_cost.py OWNER/REPO month WORKFLOW.yml 起日 迄日 [事件]     一段期間（基準用，UTC，含迄日）
-日期寫成 YYYY-MM-DD。加上事件名稱（例如 pull_request）就只算那種觸發方式。
---skip-ok 工作名稱：這個工作被略過時，仍算完整執行。放在指令最後，可以重複，* 代表任意文字
-"""
-import argparse, json, math, re, subprocess, sys, time
-from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta
-from statistics import median
-
-# 牌價（美元／分鐘），用之前先核對 docs.github.com/en/billing/reference/actions-runner-pricing
-RATE = {"ubuntu-slim": .002, "ubuntu-latest": .006, "ubuntu-24.04": .006, "ubuntu-22.04": .006,
-        "ubuntu-24.04-arm": .005, "windows-latest": .010, "windows-2025": .010, "windows-2022": .010,
-        "macos-latest": .062, "macos-15": .062, "macos-26": .062}
-
-def day(s):
-    try:
-        return date.fromisoformat(s)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"{s} 不是有效的日期，請寫成 YYYY-MM-DD")
-
-cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-cli.add_argument("repo")
-modes = cli.add_subparsers(dest="mode", required=True)
-by_id, by_month = modes.add_parser("runs"), modes.add_parser("month")
-by_id.add_argument("ids", nargs="+", type=int)
-by_month.add_argument("workflow")
-by_month.add_argument("since", type=day)
-by_month.add_argument("until", type=day)
-by_month.add_argument("event", nargs="?")
-for mode in (by_id, by_month):
-    mode.add_argument("--skip-ok", action="append", default=[])
-args = cli.parse_args()
-
-def gh(path):
-    for wait in (2, 8, None):                        # 暫時失敗時再試兩次，被限流就等久一點
-        try:
-            done = subprocess.run(["gh", "api", f"repos/{args.repo}/{path}"], capture_output=True, text=True)
-        except FileNotFoundError:
-            sys.exit("找不到 gh，請先安裝並登入：https://cli.github.com/")
-        if done.returncode == 0:
-            return json.loads(done.stdout)
-        limited = re.search(r"rate limit|HTTP 429", done.stderr)
-        if wait is None or not limited and re.search(r"HTTP 4\d\d", done.stderr):
-            sys.exit(f"GitHub API 失敗，沒有算出結果：{path}\n{done.stderr.strip()}")
-        time.sleep(60 if limited else wait)
-
-def pages(path, key):
-    page, out = 1, []
-    while True:
-        got = gh(f"{path}{'&' if '?' in path else '?'}per_page=100&page={page}")
-        if key == "workflow_runs" and got["total_count"] > 1000:
-            sys.exit(f"{path} 超過 1,000 筆，GitHub 不會全部回傳，請改用事件名稱縮小範圍")
-        out += got[key]
-        if page * 100 >= got["total_count"]:
-            return out
-        page += 1
-
-def when(s):
-    return datetime.fromisoformat(s.replace("Z", "+00:00"))
-
-def measure(run):
-    jobs = pages(f"actions/runs/{run['id']}/jobs?filter=all", "jobs")
-    # 只重跑失敗的工作時，沒重跑的會被複製到新的一次嘗試，但不會再收費，所以只留最早那筆
-    jobs = list({(j["name"], j["runner_id"], j["started_at"]): j
-                 for j in sorted(jobs, key=lambda j: -j["run_attempt"])}.values())
-    ran = [j for j in jobs if j["conclusion"] != "skipped" and j["runner_name"] and j["completed_at"]]
-    skipped = {j["name"] for j in jobs if j["conclusion"] == "skipped"}
-    blocking = {n for n in skipped if not any(re.fullmatch(re.escape(ok).replace(r"\*", ".*"), n) for ok in args.skip_ok)}
-    rows = []
-    for j in ran:
-        price = next((RATE[l] for l in j["labels"] if l in RATE), None)
-        if price is None:
-            sys.exit(f"RATE 沒有 {j['labels']} 的單價，請查官方單價補上；自架機器填自己的成本")
-        sec = (when(j["completed_at"]) - when(j["started_at"])).total_seconds()
-        mins = max(1, math.ceil(sec / 60))          # 每個工作各自進位到整分鐘
-        queue = (when(j["started_at"]) - when(j["created_at"])).total_seconds()
-        rows.append((j["name"], sec, mins, mins * price, queue))
-    end = max((when(j["completed_at"]) for j in ran), default=None)
-    green = run["conclusion"] == "success" and run["run_attempt"] == 1
-    return dict(
-        id=run["id"], rows=rows, mins=sum(r[2] for r in rows), usd=sum(r[3] for r in rows),
-        wait=(end - when(run["run_started_at"])).total_seconds() / 60 if end else 0,
-        # 等待時間只看「一次跑完、全綠、只略過 --skip-ok 列出的工作」的執行，才是同樣的工作量
-        full=green and not blocking and all(j in ran or j["conclusion"] == "skipped" for j in jobs),
-        green=green, skipped=skipped, blocking=blocking)
-
-if args.mode == "runs":
-    runs = [gh(f"actions/runs/{i}") for i in args.ids]
-else:
-    if args.since > args.until:
-        cli.error(f"起日 {args.since} 比迄日 {args.until} 晚")
-    event = f"&event={args.event}" if args.event else ""
-    days = [args.since + timedelta(d) for d in range((args.until - args.since).days + 1)]
-    runs = [r for d in days                          # 逐日查，避開單次查詢 1,000 筆上限
-            for r in pages(f"actions/workflows/{args.workflow}/runs?created={d}{event}", "workflow_runs")]
-if not runs:
-    sys.exit("這段期間沒有任何執行，請檢查日期、workflow 檔名和事件名稱")
-if unfinished := [r["id"] for r in runs if r["status"] != "completed"]:
-    print(f"排除還沒跑完的 {len(unfinished)} 次：{unfinished}")
-    runs = [r for r in runs if r["status"] == "completed"]
-    if not runs:
-        sys.exit("沒有已經跑完的執行，沒有數字可以算")
-if not runs[0]["repository"]["private"]:
-    print("這是 public repo，標準機器不收費。下面的美元只是用牌價換算，請看等待時間")
-with ThreadPoolExecutor(16) as pool:
-    data = list(pool.map(measure, runs))
-
-total = sum(d["mins"] for d in data)
-print(f"全部 {len(data)} 次：{total:,} 計費分鐘，US${sum(d['usd'] for d in data):.2f}")
-full = [d for d in data if d["full"]]
-if full:
-    wait = sorted(d["wait"] for d in full)
-    p95 = f"，p95 {wait[math.ceil(len(wait) * .95) - 1]:.1f}" if len(wait) >= 20 else ""    # 太少時沒有意義
-    print(f"完整 {len(full)} 次：等待中位數 {median(wait):.1f} 分（{wait[0]:.1f} 到 {wait[-1]:.1f}{p95}），"
-          f"計費中位數 {median(d['mins'] for d in full):.0f} 分，US${median(d['usd'] for d in full):.3f}，"
-          f"執行時間相加的中位數 {median(sum(r[1] for r in d['rows']) for d in full) / 60:.0f} 分")
-else:
-    print("沒有完整的執行，算不出等待中位數")
-if blocked := Counter(n for d in data if d["green"] for n in d["blocking"]):
-    print("下面的工作被略過，所以那幾次全綠的執行不算完整。不是測試、而且本來就會略過的，用 --skip-ok 加進來：")
-    for name, n in blocked.most_common():
-        print(f"  {n:4d} 次  {name}")
-if allowed := Counter(n for d in full for n in d["skipped"]):
-    print("略過但仍算完整的工作（--skip-ok）：" + "、".join(f"{name} {n} 次" for name, n in allowed.most_common()))
-jobs = defaultdict(list)
-for d in data:
-    for name, sec, mins, _, queue in d["rows"]:
-        jobs[name].append((sec, mins, queue))
-for name, v in sorted(jobs.items(), key=lambda kv: -sum(x[1] for x in kv[1])):
-    print(f"{sum(x[1] for x in v) / total:6.1%}  執行 {median(x[0] for x in v):5.0f} 秒  "
-          f"排隊 {median(x[2] for x in v):4.0f} 秒  {len(v):4d} 次  {name}")
-```
+[scripts/ci_cost.py](scripts/ci_cost.py) 和這份 SKILL.md 放在一起，直接執行，不用複製到 repo。需要 Python 3.9 以上和已登入的 `gh`。它只讀取 GitHub 的執行紀錄，不會改動 GitHub。跑完的執行會存在 `~/.cache/ci_cost`，再量一次不用重抓。「排隊」是工作可以開始之後，等到機器的時間。
