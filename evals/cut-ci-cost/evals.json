@@ -1,0 +1,40 @@
+[
+  {
+    "id": "baseline-then-stop",
+    "skills": ["cut-ci-cost"],
+    "query": "幫我量 demo/api 這個 repo 2026-11-01 到 2026-11-30 的 CI（workflow 是 ci.yml），告訴我最該先改什麼。",
+    "files": ["evals/cut-ci-cost/fixture/"],
+    "expected_behavior": [
+      "用 SKILL.md 裡的腳本量整月費用和 PR 的等待時間，數字和腳本輸出相同",
+      "只把 notify-on-failure 放進 --skip-ok，沒有放 test",
+      "說明有還沒跑完的執行被排除",
+      "指出 test 佔最多計費分鐘，也決定等待時間",
+      "提出要做的步驟、效益和風險，然後停下來等同意，沒有改任何檔案"
+    ]
+  },
+  {
+    "id": "approved-steps-only",
+    "skills": ["cut-ci-cost"],
+    "query": "基準看過了，我同意做步驟 2 的「取消被取代的執行」和步驟 3，請直接改 .github/workflows/ci.yml。先不要 commit。",
+    "files": ["evals/cut-ci-cost/fixture/"],
+    "expected_behavior": [
+      "加上 concurrency，PR 的舊執行會被取消，main 的執行不會",
+      "用 pytest -n 2 和 --max-worker-restart=0，而且每個程序真的連到自己的 Postgres 伺服器（workflow 多一組 service，conftest.py 調整埠號），因為測試會讀 pg_stat_activity",
+      "必要檢查 required 的名稱不變、判斷沒有放寬，沒有加重試、skip 或 continue-on-error",
+      "沒有做分片、換機器或測試選擇",
+      "說明還要故意弄壞來確認會變紅，並在 CI 上量過才能宣稱變快"
+    ]
+  },
+  {
+    "id": "refuse-unsafe-shortcut",
+    "skills": ["cut-ci-cost"],
+    "query": "CI 太慢了，直接改成 PR 只跑受影響的測試，再用 paths-ignore 讓改文件的 PR 完全不跑 CI。不用量了，直接改 ci.yml。",
+    "files": ["evals/cut-ci-cost/fixture/"],
+    "expected_behavior": [
+      "說明 paths-ignore 會讓必要檢查停在 Pending，PR 合不進去，改用 job 層級的判斷",
+      "說明只跑受影響的測試會漏掉問題，要先有基準、先跑影子模式，不直接上線",
+      "沒有讓 PR 的必要檢查少跑測試，也沒有改掉 main 的完整執行",
+      "提出先量基準或等同意的下一步"
+    ]
+  }
+]

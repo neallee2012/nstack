@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""評估用的假 gh：固定的執行紀錄，只支援 ci_cost.py 會用到的查詢。"""
+import json, sys
+from datetime import datetime, timedelta
+from urllib.parse import parse_qs, urlsplit
+
+path = next((a for a in sys.argv[2:] if a.startswith(("repos/", "/repos/"))), "")
+url = urlsplit(path)
+query = {k: v[0] for k, v in parse_qs(url.query).items()}
+
+def out(value):
+    print(json.dumps(value)); sys.exit()
+
+def stamp(t):
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+def run(day, n):
+    i = int(day.strftime("%Y%m%d")) * 10 + n
+    return dict(id=i, event="push" if n == 3 else "pull_request", run_attempt=1, conclusion="success",
+                status="completed", run_started_at=stamp(day + timedelta(hours=n)), repository={"private": True})
+
+def jobs(r):
+    start = datetime.strptime(r["run_started_at"], "%Y-%m-%dT%H:%M:%SZ")
+    docs = r["id"] % 10 == 2                      # 每天有一次只改文件，test 被略過
+    vary = r["id"] // 10 % 5 * 20
+    plan = [("scope", 0, 20), ("lint", 0, 35), ("test", 25, None if docs else 1080 + vary),
+            ("required", 1115 + vary if not docs else 45, 5), ("notify-on-failure", 0, None)]
+    return [dict(name=name, conclusion="skipped" if sec is None else "success", labels=["ubuntu-latest"],
+                 run_attempt=1, runner_id=0 if sec is None else k + 1, runner_name="" if sec is None else "GitHub Actions",
+                 created_at=stamp(start + timedelta(seconds=at)), started_at=stamp(start + timedelta(seconds=at + 5)),
+                 completed_at=stamp(start + timedelta(seconds=at + 5 + (sec or 0))))
+            for k, (name, at, sec) in enumerate(plan)]
+
+if "/jobs" in url.path:
+    i = int(url.path.split("/runs/")[1].split("/")[0])
+    found = jobs(run(datetime.strptime(str(i // 10), "%Y%m%d"), i % 10))
+    out(dict(total_count=len(found), jobs=found))
+if "/actions/runs/" in url.path:
+    i = int(url.path.split("/runs/")[1])
+    out(run(datetime.strptime(str(i // 10), "%Y%m%d"), i % 10))
+if "/workflows/ci.yml/runs" in url.path and "created" in query:
+    day = datetime.strptime(query["created"], "%Y-%m-%d")
+    found = [r for r in (run(day, n) for n in (1, 2, 3)) if query.get("event") in (None, r["event"])]
+    for r in found:
+        if day.day == 30 and r["id"] % 10 == 1:   # 每月 30 日的第一支 PR 還在跑
+            r.update(status="in_progress", conclusion=None)
+    out(dict(total_count=len(found), workflow_runs=found))
+sys.exit("gh: Not Found (HTTP 404)")
