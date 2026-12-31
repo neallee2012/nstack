@@ -75,10 +75,13 @@ def jobs_of(run):
         pass
     jobs = [{k: j[k] for k in KEEP} for j in pages(f"actions/runs/{run['id']}/jobs?filter=all", "jobs")]
     if run["status"] == "completed":
-        file.parent.mkdir(parents=True, exist_ok=True)
-        part = file.with_suffix(f".{os.getpid()}")
-        part.write_text(json.dumps(jobs), encoding="utf-8")
-        part.replace(file)                           # 寫完才換上去，中斷時不會留下半個檔
+        try:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            part = file.with_suffix(f".{os.getpid()}")
+            part.write_text(json.dumps(jobs), encoding="utf-8")
+            part.replace(file)                       # 寫完才換上去，中斷時不會留下半個檔
+        except OSError:                              # 存不了只是下次要重抓，照樣算出結果
+            pass
     return jobs
 
 def group(name):
@@ -126,6 +129,7 @@ else:
     days = [args.since + timedelta(d) for d in range((args.until - args.since).days + 1)]
     runs = [r for d in days                          # 逐日查，避開單次查詢 1,000 筆上限
             for r in pages(f"actions/workflows/{args.workflow}/runs?created={d}{event}", "workflow_runs")]
+runs = list({r["id"]: r for r in runs}.values())     # 同一次執行只算一次
 if not runs:
     sys.exit("這段期間沒有任何執行，請檢查日期、workflow 檔名和事件名稱")
 if unfinished := [r["id"] for r in runs if r["status"] != "completed"]:
@@ -168,7 +172,7 @@ for name, by_run in sorted(jobs.items(), key=lambda kv: -sum(r[2] for rows in kv
     rows = [r for one in by_run for r in one]
     print(f"{sum(r[2] for r in rows) / total:6.1%}  執行 {median(r[1] for r in rows):5.0f} 秒  "
           f"排隊 {median(r[4] for r in rows):4.0f} 秒  {len(by_run):4d} 次  {name}")
-    # 每片只算一次，重跑過的取其中一次
-    if split := [list(x.values()) for one in by_run if len(x := {r[0]: r[1] for r in one}) > 1]:
+    # 每片只算一次。measure 把新的嘗試排在前面，倒著放，重跑過的就留下最後一次
+    if split := [list(x.values()) for one in by_run if len(x := {r[0]: r[1] for r in reversed(one)}) > 1]:
         print(f"        分成 {median(map(len, split)):.0f} 片，上面的秒數是單片。最慢的一片 {median(map(max, split)):.0f} 秒，"
               f"最快 {median(map(min, split)):.0f} 秒，平均 {median(sum(x) / len(x) for x in split):.0f} 秒")

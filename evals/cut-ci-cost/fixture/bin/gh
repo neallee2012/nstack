@@ -3,7 +3,7 @@
 
 demo/api：英文工作名稱，沒有分片，每天有一次只改文件。
 demo/web：中文工作名稱，瀏覽器測試分成 4 片而且輕重不均，每天有一次重跑過。
-          2026-12 只有一次執行 202612011：分片已經平均，但重跑過才全綠。
+          2026-12 只有一次執行 202612011：分片已經平均，但重跑過才全綠，沒過的那兩次 1 秒就失敗。
 """
 import json, sys
 from datetime import datetime, timedelta
@@ -44,6 +44,8 @@ def web_jobs(r):
     plan += [("全部通過", max(at + sec for _, at, sec in plan) + 10, 5)]
     last = r["run_attempt"]
     def job(k, name, at, sec, attempt, ok=True):
+        if not ok and r["id"] == 202612011:
+            sec = 1
         return dict(name=name, conclusion="success" if ok else "failure", labels=["ubuntu-latest"], run_attempt=attempt,
                     runner_id=attempt * 100 + k, runner_name="GitHub Actions", created_at=stamp(start + timedelta(seconds=at)),
                     started_at=stamp(start + timedelta(seconds=at + 5)), completed_at=stamp(start + timedelta(seconds=at + 5 + sec)))

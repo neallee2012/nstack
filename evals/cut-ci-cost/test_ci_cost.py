@@ -57,6 +57,17 @@ class CiCost(unittest.TestCase):
     def test_rerun_shard_is_counted_once(self):
         self.assertIn("分成 4 片", self.ci_cost("demo/web", "runs", "202612011"))        # 3/4 跑了三次
 
+    def test_rerun_shard_uses_the_latest_attempt(self):
+        # 前兩次 1 秒就失敗，不能拿來算輕重
+        self.assertIn("最慢的一片 730 秒，最快 690 秒，平均 710 秒", self.ci_cost("demo/web", "runs", "202612011"))
+
+    def test_same_run_id_twice_is_counted_once(self):
+        self.assertIn("全部 1 次：66 計費分鐘", self.ci_cost("demo/web", "runs", "202611051", "202611051"))
+
+    def test_unwritable_cache_still_reports(self):
+        (self.temp / "ci_cost").write_text("")                      # 該放資料夾的地方是一個檔案
+        self.assertIn("全部 1 次：66 計費分鐘", self.ci_cost("demo/web", "runs", "202611051"))
+
     def test_versions_are_not_shards(self):
         source = SCRIPT.read_text(encoding="utf-8")
         scope = {"re": __import__("re")}
